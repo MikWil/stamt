@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Stämt – gitarrstämmare</title>
+  <meta name="description" content="Stäm gitarren med mobilens mikrofon. När strängen står rak är den stämd.">
+  <meta name="theme-color" content="#1c0c07">
+  <meta property="og:title" content="Stämt – gitarrstämmare">
+  <meta property="og:description" content="När strängen står rak är den stämd.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Stämt">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Familjen+Grotesk:wght@400..700&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-state="off">
+  <canvas id="canvas" aria-hidden="true"></canvas>
+
+  <header class="head">
+    <div class="inner">
+      <div class="settings">
+        <label class="pick">
+          <span class="sr">Stämning</span>
+          <select id="tuning"></select>
+        </label>
+        <label class="pick">
+          <span class="sr">Kammarton, A4</span>
+          <select id="a4"></select>
+        </label>
+      </div>
+
+      <div class="readout">
+        <div class="intro">
+          <h1>Stämt</h1>
+          <p id="introText">Slå an en sträng nära mobilen. När den står rak är den stämd.</p>
+        </div>
+        <div class="reading">
+          <div class="note" id="note"></div>
+          <div class="advice">
+            <p class="word" id="word"></p>
+            <p class="detail" id="detail"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div class="hole" id="hole">
+      <button class="start" id="start" type="button">Starta</button>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <div class="bridge" id="pins" role="group" aria-label="Strängar"></div>
+    <div class="line">
+      <p id="hint"></p>
+      <button id="action" type="button" hidden></button>
+    </div>
+  </footer>
+
+  <div class="sr" id="live" aria-live="polite"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
