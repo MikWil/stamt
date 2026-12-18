@@ -190,7 +190,16 @@ function resetReading() {
   current = locked;
 }
 
+// Första strängen som inte är stämd än, från den tjockaste och uppåt.
+function nextString() {
+  const i = tuning.midi.findIndex((_, n) => !tuned.has(n));
+  return i < 0 ? null : i;
+}
+
 function nearestString(freq) {
+  // Strängen på tur får företräde, annars kan en rejält ostämd sträng tas för grannen.
+  const next = nextString();
+  if (next !== null && Math.abs(centsBetween(freq, midiToHz(tuning.midi[next], a4))) < 300) return next;
   let best = 0;
   let bestDistance = Infinity;
   tuning.midi.forEach((m, i) => {
@@ -272,49 +281,82 @@ let spoken = '';
 let spokenAt = 0;
 function announce(text) {
   const now = performance.now();
-  if (text === spoken || now - spokenAt < 1500) return;
+  if (text === spoken || now - spokenAt < 2000) return;
   spoken = text;
   spokenAt = now;
   $('live').textContent = text;
 }
 
 function describeOffset(c) {
-  const rounded = Math.round(Math.abs(c));
-  const sign = rounded === 0 ? '' : c < 0 ? '−' : '+';
-  if (rounded < 100) return `${sign}${rounded} cent`;
-  return `${sign}${decimal.format(rounded / 100)} halvtoner`;
+  const abs = Math.round(Math.abs(c));
+  return abs < 100 ? `${abs} cent` : `${decimal.format(abs / 100)} halvtoner`;
+}
+
+function stringLabel(i) {
+  const count = tuning.midi.length;
+  if (i === 0) return `Sträng ${count}, den tjockaste`;
+  if (i === count - 1) return 'Sträng 1, den tunnaste';
+  return `Sträng ${count - i}`;
+}
+
+function setSides(c) {
+  const low = c !== null && c < -IN_TUNE;
+  const high = c !== null && c > IN_TUNE;
+  $('low').classList.toggle('on', low);
+  $('high').classList.toggle('on', high);
+  setText($('low'), low ? `${describeOffset(c)} för låg` : 'För låg');
+  setText($('high'), high ? `${describeOffset(c)} för hög` : 'För hög');
 }
 
 function setState(state) {
   if (body.dataset.state !== state) body.dataset.state = state;
+  const next = nextString();
+  body.classList.toggle('done', next === null && locked === null);
+
   if (state === 'wait') {
-    const all = tuned.size === tuning.midi.length;
-    setText($('word'), all ? 'Alla är stämda' : 'Slå an en sträng');
-    if (locked !== null) {
-      setText($('detail'), `Lyssnar efter ${tuning.notes[locked]}, sträng ${tuning.midi.length - locked}`);
+    const wanted = locked ?? next;
+    setSides(null);
+    if (wanted === null) {
+      setText($('word'), 'Alla är stämda');
+      setText($('detail'), 'Nu är det bara att spela!');
+      announce('Alla strängar är stämda');
     } else {
-      setText($('detail'), all ? 'Spela nu!' : 'Appen hör vilken det är');
+      renderNote(wanted);
+      setText($('word'), 'Slå an strängen');
+      setText($('detail'), stringLabel(wanted));
+      announce(`Slå an ${tuning.notes[wanted]}. ${stringLabel(wanted)}`);
     }
-    if (all) announce('Alla strängar är stämda');
   } else if (state === 'tone') {
-    renderNote();
+    setSides(null);
+    renderNote(current);
     setText($('word'), 'Så ska det låta');
-    setText($('detail'), `${decimal.format(midiToHz(tuning.midi[current], a4))} Hz`);
-  } else if (state !== 'off') {
-    renderNote();
-    const word = Math.abs(cents) <= IN_TUNE ? 'Stämd' : cents < 0 ? 'Spänn' : 'Släpp';
-    const hz = midiToHz(tuning.midi[current], a4) * 2 ** (cents / 1200);
+    setText($('detail'), stringLabel(current));
+  } else if (state === 'tuned') {
+    setSides(null);
+    renderNote(current);
+    if (tuned.has(current)) {
+      setText($('word'), 'Stämd!');
+      setText($('detail'), next === null ? 'Alla strängar är klara' : `Nu är det dags för ${tuning.notes[next]}, sträng ${tuning.midi.length - next}`);
+      announce(`${tuning.notes[current]} är stämd`);
+    } else {
+      setText($('word'), 'Där!');
+      setText($('detail'), 'Låt strängen klinga');
+    }
+  } else if (state === 'off-pitch') {
+    setSides(cents);
+    renderNote(current);
+    const word = cents < 0 ? 'Spänn strängen' : 'Lossa strängen';
     setText($('word'), word);
-    setText($('detail'), `${describeOffset(cents)}, ${decimal.format(hz)} Hz`);
-    if (state !== 'fading') announce(`${tuning.notes[current]}: ${word}`);
+    setText($('detail'), 'Vrid stämskruven tills den står rak');
+    announce(`${tuning.notes[current]}: ${word}`);
   }
   syncPins();
   renderLine();
 }
 
-function renderNote() {
+function renderNote(index) {
   const note = $('note');
-  const name = tuning.notes[current];
+  const name = tuning.notes[index];
   if (note.textContent === name) return;
   note.textContent = name[0];
   if (name[1]) {
@@ -332,13 +374,14 @@ function renderPins() {
       pin.type = 'button';
       pin.className = 'pin';
       pin.dataset.index = i;
-      pin.append(document.createElement('span'));
+      pin.append(document.createElement('span'), document.createElement('small'));
       return pin;
     }));
   }
   tuning.notes.forEach((name, i) => {
     const pin = pins.children[i];
     setText(pin.firstChild, name);
+    setText(pin.lastChild, tuned.has(i) ? '✓' : String(tuning.notes.length - i));
     pin.classList.toggle('tuned', tuned.has(i));
     pin.setAttribute('aria-label', `Sträng ${tuning.notes.length - i}, ${name}${tuned.has(i) ? ', stämd' : ''}`);
   });
@@ -346,8 +389,10 @@ function renderPins() {
 }
 
 function syncPins() {
+  const next = analyser && locked === null ? nextString() : null;
   [...$('pins').children].forEach((pin, i) => {
     pin.classList.toggle('active', i === current);
+    pin.classList.toggle('next', i === next && i !== current);
     const pressed = String(i === locked);
     if (pin.getAttribute('aria-pressed') !== pressed) pin.setAttribute('aria-pressed', pressed);
   });
@@ -360,7 +405,7 @@ const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent)
 
 function renderLine() {
   const off = body.dataset.state === 'off';
-  let hint = 'Tryck på en sträng för att höra tonen';
+  let hint = 'Tryck på en sträng för att höra hur den ska låta';
   let action = '';
   if (locked !== null) action = 'Hitta strängen automatiskt';
   else if (off && installPrompt) action = 'Installera som app';
@@ -509,8 +554,37 @@ function draw() {
     }
   }
 
+  // Pilen visar vart strängen ska: till den streckade linjen i mitten.
+  if (body.dataset.state === 'off-pitch' && Math.abs(view.bend) > r * 0.1) {
+    const dir = -Math.sign(view.bend);
+    const ay = y - r * 0.42;
+    const from = x + view.bend * 0.97 + dir * r * 0.1;
+    const head = r * 0.1;
+    g.strokeStyle = '#ffc14d';
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    g.lineWidth = 2;
+    g.setLineDash([2, 9]);
+    g.beginPath();
+    g.moveTo(x, y - r * 0.94);
+    g.lineTo(x, y + r * 0.94);
+    g.stroke();
+    g.setLineDash([]);
+    g.lineWidth = r * 0.045;
+    g.beginPath();
+    if ((x - from) * dir > head) {
+      g.moveTo(from, ay);
+      g.lineTo(x, ay);
+    }
+    g.moveTo(x - dir * head, ay - head);
+    g.lineTo(x, ay);
+    g.lineTo(x - dir * head, ay + head);
+    g.stroke();
+    g.lineCap = 'butt';
+  }
+
   // Tjockare sträng ju lägre ton.
-  const width = Math.max(2.2, 6.5 - (current ?? 2) * 0.85);
+  const width = Math.max(2.6, 7.5 - (current ?? locked ?? nextString() ?? 2) * 0.95);
   g.lineJoin = 'round';
   g.lineWidth = width;
   g.strokeStyle = 'rgba(28, 12, 7, 0.4)';

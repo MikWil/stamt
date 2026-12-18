@@ -1,6 +1,7 @@
-// Gör appen installerbar och användbar utan nät. Svarar från cachen direkt
-// och hämtar ny version i bakgrunden till nästa start.
-const CACHE = 'stamt-v1';
+// Gör appen installerbar och användbar utan nät. Hämtar senaste versionen när
+// nätet svarar i tid, annars används den sparade.
+const CACHE = 'stamt-v2';
+const PATIENCE_MS = 2500;
 const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Caprasimo&family=Familjen+Grotesk:wght@400..700&display=swap';
 const SHELL = [
   './', 'style.css', 'app.js', 'pitch.js', 'manifest.webmanifest',
@@ -26,10 +27,15 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    for (const key of await caches.keys()) {
+    const keys = await caches.keys();
+    for (const key of keys) {
       if (key.startsWith('stamt-') && key !== CACHE) await caches.delete(key);
     }
     await self.clients.claim();
+    // v1 visade alltid sparade filer först. Ladda om öppna sidor så att de byts ut nu.
+    if (keys.includes('stamt-v1')) {
+      for (const client of await self.clients.matchAll({ type: 'window' })) client.navigate(client.url).catch(() => {});
+    }
   })());
 });
 
@@ -43,12 +49,13 @@ self.addEventListener('fetch', (e) => {
     const cache = await caches.open(CACHE);
     const hit = await cache.match(e.request, { ignoreSearch: ours, ignoreVary: true });
     if (hit && font) return hit;
-    const fresh = fetch(e.request).then(async (res) => {
+    const fresh = fetch(e.request.url, { cache: 'no-cache', mode: font ? 'cors' : 'same-origin' }).then(async (res) => {
       if (res.ok) await cache.put(e.request, res.clone());
       return res;
     });
     if (!hit) return fresh;
     e.waitUntil(fresh.catch(() => {}));
-    return hit;
+    const late = new Promise((resolve) => setTimeout(resolve, PATIENCE_MS, hit));
+    return Promise.race([fresh.then((res) => (res.ok ? res : hit), () => hit), late]);
   })());
 });

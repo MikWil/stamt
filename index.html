@@ -39,7 +39,11 @@
       <div class="readout">
         <div class="intro">
           <h1>Stämt</h1>
-          <p id="introText">Slå an en sträng nära mobilen. När den står rak är den stämd.</p>
+          <ol>
+            <li>Slå an en sträng på gitarren</li>
+            <li>Vrid stämskruven tills strängen på skärmen står rak</li>
+          </ol>
+          <p id="introText"></p>
         </div>
         <div class="reading">
           <div class="note" id="note"></div>
@@ -53,6 +57,8 @@
   </header>
 
   <main class="stage">
+    <p class="side low" id="low">För låg</p>
+    <p class="side high" id="high">För hög</p>
     <div class="hole" id="hole">
       <button class="start" id="start" type="button">Starta</button>
     </div>
