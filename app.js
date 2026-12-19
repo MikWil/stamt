@@ -1,4 +1,4 @@
-import { detectPitch, midiToHz, centsBetween, median } from './pitch.js';
+import { detectPitch, fixOctave, refinePitch, midiToHz, centsBetween, median } from './pitch.js';
 
 // Lägsta strängen först. Namnen skrivs ut så att ♭ och ♯ blir rätt per stämning.
 const TUNINGS = [
@@ -12,7 +12,8 @@ const TUNINGS = [
   { id: 'open-d', name: 'Öppen D', notes: 'D A D F♯ A D', midi: [38, 45, 50, 54, 57, 62] },
 ].map((t) => ({ ...t, notes: t.notes.split(' ') }));
 
-const IN_TUNE = 3;        // cent
+const IN_TUNE = 2;        // cent
+const SLIPPED = 5;        // så fel får en stämd sträng bli innan bocken försvinner
 const HOLD_SECONDS = 0.8; // så länge ska strängen ligga rätt
 const READ_MS = 40;
 const FADE_AFTER = 350;
@@ -34,6 +35,7 @@ let locked = null;        // vald sträng, null = automatiskt
 let current = null;       // strängen som mäts just nu
 let cents = null;
 let hold = 0;
+let precise = false;      // bara finmätta värden får godkänna en sträng
 let history = [];
 let candidate = null;
 let candidateCount = 0;
@@ -94,7 +96,7 @@ async function startMic() {
     });
     source = ctx.createMediaStreamSource(s);
     analyser = ctx.createAnalyser();
-    analyser.fftSize = 4096;
+    analyser.fftSize = 8192;
     buffer = new Float32Array(analyser.fftSize);
     source.connect(analyser);
     resetReading();
@@ -137,8 +139,23 @@ document.addEventListener('visibilitychange', () => {
   } else {
     if (wantMic) startMic();
     kick();
+    updateIfNew();
   }
 });
+
+// En app som legat i bakgrunden laddas inte om av sig själv. Servern stämplar sidan
+// vid varje publicering, så en ny stämpel betyder att det finns en ny version.
+const pageStamp = () => fetch('./', { method: 'HEAD', cache: 'no-store' })
+  .then((res) => (res.ok ? res.headers.get('last-modified') : null), () => null);
+const loadedStamp = pageStamp();
+
+async function updateIfNew() {
+  const asked = performance.now();
+  const [loaded, latest] = await Promise.all([loadedStamp, pageStamp()]);
+  if (!loaded || !latest || loaded === latest || document.hidden) return;
+  // Kom svaret sent kan man redan ha börjat stämma. Då får det vänta till nästa gång.
+  if (body.dataset.state === 'off' || performance.now() - asked < 1500) location.reload();
+}
 
 // Referenston: övertoner som klingar av olika fort, som en knäppt sträng.
 function playTone(index) {
@@ -230,7 +247,13 @@ function followString(freq) {
 
 function measure(now, dt) {
   analyser.getFloatTimeDomainData(buffer);
-  const { freq, rms } = detectPitch(buffer, ctx.sampleRate);
+  const rate = ctx.sampleRate;
+  // Grovt på den senaste halvan för snabb respons, sedan fint på hela bufferten.
+  const found = detectPitch(buffer.subarray(buffer.length / 2), rate);
+  const rms = found.rms;
+  const rough = found.freq && fixOctave(buffer, rate, found.freq);
+  const fine = rough && refinePitch(buffer, rate, rough);
+  const freq = fine || rough;
 
   if (freq) {
     const level = Math.max(0, Math.min(1, (20 * Math.log10(rms) + 62) / 45));
@@ -244,6 +267,7 @@ function measure(now, dt) {
       const last = history.slice(-3);
       if (last.length === 3 && Math.max(...last) - Math.min(...last) < 40) {
         cents = median(history);
+        precise = Boolean(fine);
         lastHeard = now;
       }
     }
@@ -258,7 +282,7 @@ function measure(now, dt) {
     hold = 0;
     setState('fading');
   } else if (Math.abs(cents) <= IN_TUNE) {
-    hold = Math.min(HOLD_SECONDS, hold + dt);
+    if (precise) hold = Math.min(HOLD_SECONDS, hold + dt);
     if (hold >= HOLD_SECONDS && !tuned.has(current)) {
       tuned.add(current);
       navigator.vibrate?.(35);
@@ -267,7 +291,7 @@ function measure(now, dt) {
     setState('tuned');
   } else {
     hold = Math.max(0, hold - dt * 3);
-    if (Math.abs(cents) > 8 && tuned.delete(current)) renderPins();
+    if (Math.abs(cents) > SLIPPED && tuned.delete(current)) renderPins();
     setState('off-pitch');
   }
 }
@@ -318,7 +342,7 @@ function setState(state) {
     setSides(null);
     if (wanted === null) {
       setText($('word'), 'Alla är stämda');
-      setText($('detail'), 'Nu är det bara att spela!');
+      setText($('detail'), 'Slå an var och en igen som kontroll');
       announce('Alla strängar är stämda');
     } else {
       renderNote(wanted);

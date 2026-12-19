@@ -1,6 +1,6 @@
 // Liten lokal server: npm start
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -19,7 +19,11 @@ createServer(async (req, res) => {
     const path = normalize(decodeURIComponent(pathname)).replace(/^[\\/]+/, '') || 'index.html';
     if (path.startsWith('..')) throw new Error('utanför roten');
     const data = await readFile(join(root, path));
-    res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' }).end(data);
+    const { mtime } = await stat(join(root, path));
+    res.writeHead(200, {
+      'content-type': types[extname(path)] ?? 'application/octet-stream',
+      'last-modified': mtime.toUTCString(),
+    }).end(data);
   } catch {
     res.writeHead(404).end();
   }
