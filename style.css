@@ -15,7 +15,24 @@
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 
-html { height: 100%; background: var(--dark); }
+/* Alla mått är i rem och 1rem följer skärmens storlek, inte webbläsarens pixlar.
+   Då blir appen lika stor även när mobilen visar sidor som datorversion
+   (då låtsas skärmen vara 980 px bred). 390 px bred mobil ger 16 px. */
+html {
+  height: 100%;
+  background: var(--dark);
+  font-size: 16px;
+  font-size: min(4.1vw, 2.6vh);
+  font-size: min(4.1vw, 2.6dvh);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+@media (orientation: landscape) {
+  html { font-size: clamp(14px, 2.2vh, 28px); }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  html { font-size: clamp(14px, 4.3vh, 20px); }
+}
 
 body {
   height: 100vh;
@@ -24,7 +41,7 @@ body {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   color: var(--ivory);
-  font: 500 17px/1.35 var(--text);
+  font: 500 1.125rem/1.35 var(--text);
   -webkit-tap-highlight-color: transparent;
   -webkit-user-select: none;
   user-select: none;
@@ -62,59 +79,55 @@ button { cursor: pointer; }
 /* Huvudet: mörkt, avslutas med en sadel i benvitt */
 .head {
   background: var(--dark);
-  border-bottom: 7px solid var(--ivory);
-  padding: max(12px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left));
+  border-bottom: 0.45rem solid var(--ivory);
+  padding: max(0.75rem, env(safe-area-inset-top)) max(1.1rem, env(safe-area-inset-right)) 0 max(1.1rem, env(safe-area-inset-left));
 }
-.inner { max-width: 520px; margin: 0 auto; }
+.inner { max-width: 32.5rem; margin: 0 auto; }
 
-.settings { display: flex; gap: 10px; }
+.settings { display: flex; gap: 0.6rem; }
 .pick { position: relative; flex: 1; }
 .pick::after {
   content: '';
   position: absolute;
-  right: 18px;
+  right: 1rem;
   top: 50%;
-  width: 9px;
-  height: 9px;
+  width: 0.6rem;
+  height: 0.6rem;
   border: solid var(--ivory);
-  border-width: 0 2.5px 2.5px 0;
+  border-width: 0 0.16rem 0.16rem 0;
   transform: translateY(-70%) rotate(45deg);
   pointer-events: none;
 }
 select {
   appearance: none;
   width: 100%;
-  min-height: 52px;
-  padding: 0 36px 0 16px;
-  border-radius: 14px;
+  min-height: 3.5rem;
+  padding: 0 2rem 0 0.9rem;
+  border-radius: 0.9rem;
   background: var(--dark-2);
-  font-size: 18px;
+  font-size: 1.2rem;
   font-weight: 600;
   cursor: pointer;
 }
 option { background: var(--dark); color: var(--ivory); }
 
-.readout {
-  display: grid;
-  align-items: center;
-  height: clamp(132px, 21vh, 184px);
-}
+.readout { display: grid; align-items: center; height: 11rem; }
 .readout > * { grid-area: 1 / 1; }
 
-h1 { font: 400 42px/1 var(--display); letter-spacing: -0.01em; }
-.intro ol { margin-top: 10px; padding-left: 1.3em; font-size: 18px; line-height: 1.3; }
+h1 { font: 400 2.9rem/1 var(--display); letter-spacing: -0.01em; }
+.intro ol { margin-top: 0.6rem; padding-left: 1.3em; font-size: 1.3rem; line-height: 1.25; }
 .intro li::marker { color: var(--lamp); font-weight: 700; }
-.intro li + li { margin-top: 3px; }
+.intro li + li { margin-top: 0.2rem; }
 
 /* Vid mikrofonfel får meddelandet hela ytan */
-.intro p { display: none; font-size: 18px; }
+.intro p { display: none; font-size: 1.3rem; }
 .intro.error > * { display: none; }
 .intro.error p { display: block; }
 
-.reading { display: flex; align-items: center; gap: 18px; }
+.reading { display: flex; align-items: center; gap: 1rem; }
 .note {
-  font: 400 clamp(96px, 15vh, 128px)/0.9 var(--display);
-  min-width: 0.9em;
+  font: 400 7.5rem/0.9 var(--display);
+  min-width: 0.85em;
   white-space: nowrap;
 }
 .note sup {
@@ -122,8 +135,8 @@ h1 { font: 400 42px/1 var(--display); letter-spacing: -0.01em; }
   vertical-align: 1.35em;
   margin-left: 0.06em;
 }
-.word { font-size: clamp(27px, 8vw, 36px); font-weight: 700; line-height: 1.05; letter-spacing: -0.015em; }
-.detail { margin-top: 7px; font-size: 18px; line-height: 1.25; color: var(--ivory-dim); }
+.word { font-size: 2.5rem; font-weight: 700; line-height: 1; letter-spacing: -0.015em; }
+.detail { margin-top: 0.5rem; font-size: 1.3rem; line-height: 1.2; color: var(--ivory-dim); }
 
 body[data-state='off'] .reading,
 body:not([data-state='off']) .intro { visibility: hidden; }
@@ -135,112 +148,118 @@ body[data-state='fading'] .reading { opacity: 0.6; }
 .stage { container-type: size; display: grid; place-items: center; position: relative; }
 .side {
   position: absolute;
-  top: 12px;
-  padding: 7px 14px;
-  border-radius: 99px;
+  top: 0.6rem;
+  padding: 0.4rem 0.85rem;
+  border-radius: 99rem;
   background: var(--dark);
-  font-size: 17px;
+  font-size: 1.15rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.side.low { left: 10px; }
-.side.high { right: 10px; }
+.side.low { left: 0.6rem; }
+.side.high { right: 0.6rem; }
 .side.on { background: var(--ivory); color: var(--dark); font-weight: 700; }
 body[data-state='off'] .side { display: none; }
 
-.hole { width: min(72cqw, 74cqh, 380px); aspect-ratio: 1; display: grid; place-items: center; }
+.hole { width: min(74cqw, 76cqh, 30rem); aspect-ratio: 1; display: grid; place-items: center; }
 .start {
-  width: 62%;
+  width: 72%;
   aspect-ratio: 1;
   padding: 0;
   border-radius: 50%;
   background: var(--lamp);
   color: var(--dark);
-  font: 400 clamp(26px, 8.5vw, 36px)/1 var(--display);
+  font: 400 2.4rem/1 var(--display);
   transition: transform 0.15s;
 }
 .start:active { transform: scale(0.95); }
 .start:disabled { opacity: 0.7; }
 body:not([data-state='off']) .start { display: none; }
 
-/* Stallet med strängarna, kant till kant så att knapparna blir så stora som möjligt */
-.foot { position: relative; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+/* Stallet: två rader med tre strängar, så att varje knapp blir stor */
+.foot { position: relative; padding-bottom: env(safe-area-inset-bottom); }
 .bridge {
-  display: flex;
-  gap: 5px;
-  padding: 8px max(8px, calc(50% - 260px)) 9px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.45rem;
+  padding: 0.55rem max(0.55rem, calc(50% - 16.25rem));
   background: var(--dark);
-  border-top: 5px solid var(--ivory);
+  border-top: 0.3rem solid var(--ivory);
 }
 .pin {
-  flex: 1 1 0;
   min-width: 0;
-  height: clamp(64px, 10vh, 80px);
+  height: 5.4rem;
   padding: 0;
-  border-radius: 14px;
+  border-radius: 1rem;
   background: #4d2617;
   font-weight: 700;
-  font-size: 27px;
+  font-size: 2.3rem;
   line-height: 1;
   transition: background-color 0.2s, color 0.2s;
 }
-.pin small { display: block; height: 17px; margin-top: 5px; font-size: 15px; font-weight: 600; opacity: 0.75; }
-.pin:active { transform: translateY(2px); }
-.pin.next { box-shadow: inset 0 0 0 3px var(--lamp); }
+.pin small { display: block; margin-top: 0.35rem; font-size: 1.1rem; line-height: 1; font-weight: 600; opacity: 0.85; }
+.pin:active { transform: translateY(0.12rem); }
+.pin.next { box-shadow: inset 0 0 0 0.22rem var(--lamp); }
 .pin.active { background: var(--ivory); color: var(--dark); }
 .pin.tuned { background: var(--lamp); color: var(--dark); }
-.pin.tuned small { opacity: 1; font-size: 17px; }
-.pin.active.tuned { box-shadow: inset 0 0 0 4px var(--ivory); }
+.pin.tuned small { opacity: 1; }
+.pin.active.tuned { box-shadow: inset 0 0 0 0.28rem var(--ivory); }
 
 .line {
   display: grid;
   place-items: center;
-  min-height: 60px;
-  padding: 0 12px;
+  min-height: 4.3rem;
+  padding: 0 0.75rem 0.5rem;
   text-align: center;
-  font-size: 17px;
+  font-size: 1.125rem;
+  line-height: 1.25;
   text-wrap: balance;
 }
 #action {
-  min-height: 48px;
-  padding: 0 24px;
-  border-radius: 99px;
+  min-height: 3.2rem;
+  padding: 0 1.6rem;
+  border-radius: 99rem;
   background: var(--ivory);
   color: var(--dark);
-  font-size: 18px;
+  font-size: 1.25rem;
   font-weight: 700;
 }
 
-/* Korta skärmar: instruktionen är viktigare än namnet */
-@media (max-height: 700px) and (orientation: portrait) {
+/* Kort i förhållande till bredden: ljudhålet behöver platsen */
+@media (orientation: portrait) and (min-aspect-ratio: 11/20) {
+  .readout { height: 8.6rem; }
   h1 { display: none; }
   .intro ol { margin-top: 0; }
-  .note { font-size: 84px; }
-  .reading { gap: 12px; }
-  .side { top: 8px; padding: 5px 11px; font-size: 15px; }
-  .line { min-height: 54px; }
+  .note { font-size: 6.2rem; }
+  .word { font-size: 2.2rem; }
+  .detail { font-size: 1.2rem; }
+  .pin { height: 4.5rem; font-size: 2rem; }
+  .pin small { margin-top: 0.2rem; }
+  .line { min-height: 3.9rem; }
+}
+
+/* Bred skärm: alla strängar på en rad */
+@media (orientation: landscape) {
+  .bridge { grid-template-columns: repeat(6, 1fr); }
 }
 
 /* Liggande mobil: huvudet till vänster, locket till höger */
 @media (orientation: landscape) and (max-height: 540px) {
   body { grid-template: minmax(0, 1fr) auto / 42% 1fr; }
-  .head { grid-row: 1 / 3; border-bottom: 0; border-right: 7px solid var(--ivory); }
-  .readout { height: calc(100dvh - 90px); }
-  .note { font-size: 84px; }
-  .word { font-size: 25px; }
-  .reading { gap: 12px; }
-  .pin { height: 58px; }
-  .line { min-height: 0; }
+  .head { grid-row: 1 / 3; border-bottom: 0; border-right: 0.45rem solid var(--ivory); }
+  select { padding: 0 1.8rem 0 0.75rem; font-size: 1.05rem; }
+  .pick::after { right: 0.75rem; }
+  .readout { height: calc(100dvh - 5.5rem); }
+  .note { font-size: 5.2rem; }
+  .word { font-size: 1.8rem; }
+  .reading { gap: 0.75rem; }
+  .bridge { padding-inline: 0.45rem; }
+  .pin { height: 4.2rem; font-size: 1.8rem; }
+  .pin small { font-size: 0.9rem; }
+  .line { min-height: 0; padding-bottom: 0; }
   .line p { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
-}
-
-/* Smal meny: hela stämningens namn ska få plats */
-@media (max-width: 350px), (orientation: landscape) and (max-height: 540px) {
-  .settings { gap: 8px; }
-  select { padding: 0 28px 0 12px; font-size: 16px; }
-  .pick::after { right: 13px; }
 }

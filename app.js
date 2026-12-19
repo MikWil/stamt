@@ -43,7 +43,7 @@ const tuned = new Set();
 
 const canvas = $('canvas');
 const g = canvas.getContext('2d');
-const view = { bend: 0, amp: 1, lamp: 0, x: 0, y: 0, r: 0, top: 0, bottom: 0, w: 0, h: 0 };
+const view = { bend: 0, amp: 1, lamp: 0, x: 0, y: 0, r: 0, top: 0, bottom: 0, w: 0, h: 0, unit: 1 };
 
 /* ---------- Ljud ---------- */
 
@@ -381,7 +381,7 @@ function renderPins() {
   tuning.notes.forEach((name, i) => {
     const pin = pins.children[i];
     setText(pin.firstChild, name);
-    setText(pin.lastChild, tuned.has(i) ? '✓' : String(tuning.notes.length - i));
+    setText(pin.lastChild, tuned.has(i) ? '✓ Stämd' : `Sträng ${tuning.notes.length - i}`);
     pin.classList.toggle('tuned', tuned.has(i));
     pin.setAttribute('aria-label', `Sträng ${tuning.notes.length - i}, ${name}${tuned.has(i) ? ', stämd' : ''}`);
   });
@@ -485,7 +485,9 @@ function layout() {
   view.r = hole.width / 2;
   view.top = stage.top;
   view.bottom = stage.bottom;
-  const dpr = Math.min(devicePixelRatio || 1, 3);
+  view.unit = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+  // Taket på antalet pixlar håller ritningen snabb när mobilen visar datorversionen.
+  const dpr = Math.min(devicePixelRatio || 1, 3, Math.sqrt(5e6 / (view.w * view.h)));
   canvas.width = Math.round(view.w * dpr);
   canvas.height = Math.round(view.h * dpr);
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -563,8 +565,8 @@ function draw() {
     g.strokeStyle = '#ffc14d';
     g.lineCap = 'round';
     g.lineJoin = 'round';
-    g.lineWidth = 2;
-    g.setLineDash([2, 9]);
+    g.lineWidth = 2 * view.unit;
+    g.setLineDash([2 * view.unit, 9 * view.unit]);
     g.beginPath();
     g.moveTo(x, y - r * 0.94);
     g.lineTo(x, y + r * 0.94);
@@ -584,7 +586,7 @@ function draw() {
   }
 
   // Tjockare sträng ju lägre ton.
-  const width = Math.max(2.6, 7.5 - (current ?? locked ?? nextString() ?? 2) * 0.95);
+  const width = view.unit * Math.max(2.6, 7.5 - (current ?? locked ?? nextString() ?? 2) * 0.95);
   g.lineJoin = 'round';
   g.lineWidth = width;
   g.strokeStyle = 'rgba(28, 12, 7, 0.4)';
