@@ -1,24 +1,12 @@
-// Ritar appikonerna (ljudhål, rosett och sträng) utan beroenden.
+// Ritar appikonerna (skala och markör) utan beroenden.
 import { deflateSync, crc32 } from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const clamp = (v) => Math.max(0, Math.min(1, v));
-const burst = [[0.3, '#f4b24a'], [0.44, '#e0892a'], [0.6, '#a63d18'], [0.76, '#5c1a10']].map(([p, c]) => [p, hex(c)]);
-const DARK = hex('#1c0c07');
-const IVORY = hex('#f6ead2');
-const LAMP = hex('#ffc14d');
-
-function burstAt(d) {
-  if (d <= burst[0][0]) return burst[0][1];
-  for (let i = 1; i < burst.length; i++) {
-    const [from, a] = burst[i - 1];
-    const [to, b] = burst[i];
-    if (d <= to) return mix(a, b, (d - from) / (to - from));
-  }
-  return burst.at(-1)[1];
-}
+const GREEN = hex('#087a48');
+const WHITE = hex('#ffffff');
 
 function chunk(type, data) {
   const content = Buffer.concat([Buffer.from(type), data]);
@@ -37,13 +25,14 @@ function render(size) {
     for (let x = 0; x < size; x++) {
       const px = (x + 0.5) / size - 0.5;
       const py = (y + 0.5) / size - 0.5;
-      const d = Math.hypot(px, py);
-      let c = burstAt(d);
-      c = mix(c, DARK, cover(Math.abs(d - 0.315) - 0.012));
-      c = mix(c, DARK, cover(d - 0.265));
-      c = mix(c, LAMP, cover(d - 0.085));
-      c = mix(c, DARK, 0.45 * cover(Math.abs(px - 0.014) - 0.02));
-      c = mix(c, IVORY, cover(Math.abs(px) - 0.02));
+      const bar = (cx, half, from, to) => cover(Math.max(Math.abs(px - cx) - half, from - py, py - to));
+      let c = GREEN;
+      for (const [cx, to] of [[0.15, 0.17], [0.29, 0.11]]) {
+        c = mix(c, WHITE, 0.6 * Math.max(bar(cx, 0.018, 0.02, to), bar(-cx, 0.018, 0.02, to)));
+      }
+      // Markören: en droppe som pekar ner på mittstrecket
+      const tip = Math.max(Math.abs(px) - (0.1006 * (0.05 - py)) / 0.155, -0.105 - py, py - 0.05);
+      c = mix(c, WHITE, Math.max(cover(Math.hypot(px, py + 0.17) - 0.12), cover(tip), bar(0, 0.026, 0, 0.3)));
       for (let i = 0; i < 3; i++) raw[y * stride + 1 + x * 3 + i] = Math.round(c[i]);
     }
   }

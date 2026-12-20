@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Stämt – gitarrstämmare</title>
-  <meta name="description" content="Stäm gitarren med mobilens mikrofon. När strängen står rak är den stämd.">
-  <meta name="theme-color" content="#1c0c07">
+  <meta name="description" content="Stäm gitarren med mobilens mikrofon och se exakt hur många cent varje sträng ligger fel.">
+  <meta name="theme-color" content="#e3ebee">
   <meta property="og:title" content="Stämt – gitarrstämmare">
-  <meta property="og:description" content="När strängen står rak är den stämd.">
+  <meta property="og:description" content="Se exakt hur många cent varje sträng ligger fel.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
@@ -15,60 +15,40 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Stämt">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Familjen+Grotesk:wght@400..700&display=swap">
+  <link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
 <body data-state="off">
-  <canvas id="canvas" aria-hidden="true"></canvas>
-
-  <header class="head">
-    <div class="inner">
-      <div class="settings">
-        <label class="pick">
-          <span class="sr">Stämning</span>
-          <select id="tuning"></select>
-        </label>
-        <label class="pick">
-          <span class="sr">Kammarton, A4</span>
-          <select id="a4"></select>
-        </label>
+  <header class="top">
+    <div class="settings">
+      <label class="pick"><span class="sr">Stämning</span><select id="tuning"></select></label>
+      <label class="pick"><span class="sr">Kammarton, A4</span><select id="a4"></select></label>
+    </div>
+    <div class="now">
+      <div class="target">
+        <div class="note" id="note"></div>
+        <div class="which" id="which"></div>
       </div>
-
-      <div class="readout">
-        <div class="intro">
-          <h1>Stämt</h1>
-          <ol>
-            <li>Slå an en sträng på gitarren</li>
-            <li>Vrid stämskruven tills strängen på skärmen står rak</li>
-          </ol>
-          <p id="introText"></p>
-        </div>
-        <div class="reading">
-          <div class="note" id="note"></div>
-          <div class="advice">
-            <p class="word" id="word"></p>
-            <p class="detail" id="detail"></p>
-          </div>
-        </div>
+      <div class="advice">
+        <p class="word" id="word"></p>
+        <p class="detail" id="detail"></p>
       </div>
     </div>
+    <div class="mic" aria-hidden="true"><span>Mikrofon</span><div class="meter"><i id="level"></i></div></div>
   </header>
 
-  <main class="stage">
-    <p class="side low" id="low">För låg</p>
-    <p class="side high" id="high">För hög</p>
-    <div class="hole" id="hole">
-      <button class="start" id="start" type="button">Starta</button>
-    </div>
+  <main class="gauge" id="gauge">
+    <canvas id="canvas" aria-hidden="true"></canvas>
+    <button class="start" id="start" type="button">Starta</button>
   </main>
 
   <footer class="foot">
-    <div class="bridge" id="pins" role="group" aria-label="Strängar"></div>
-    <div class="line">
-      <p id="hint"></p>
-      <button id="action" type="button" hidden></button>
+    <div class="strings" id="pins" role="group" aria-label="Strängar"></div>
+    <div class="tools">
+      <button id="auto" type="button" hidden>Tillbaka till auto</button>
+      <button id="tone" type="button">Hör tonen</button>
+      <button id="install" type="button" hidden>Installera som app</button>
     </div>
   </footer>
 

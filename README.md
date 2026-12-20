@@ -1,6 +1,6 @@
 # Stämt
 
-Gitarrstämmare för mobilen. Strängen på skärmen är mätaren: den böjer sig åt vänster när tonen är för låg, åt höger när den är för hög, och står rak när strängen är stämd.
+Gitarrstämmare för mobilen. En markör på en skala visar exakt hur många cent för låg eller för hög strängen är, och hela skärmen blir grön när den är stämd.
 
 **Öppna appen: https://mikwil.github.io/stamt/**
 
