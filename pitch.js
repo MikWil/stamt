@@ -2,11 +2,15 @@
 // det som avgör är hur tydligt ljudet upprepar sig, inte hur starkt det är.
 
 export const BUFFER = 8192;
-const MIN_HZ = 55;
 const MAX_HZ = 520;
-const HUM_HZ = 64;       // under detta kan det vara elnätets 50 eller 60 Hz
+const LOWEST = 82.4;     // låga E, om inget annat sägs
 const SILENCE = 2e-5;    // mikrofonen är avstängd eller helt tyst
 const PARTIALS = 5;
+
+// Hur lågt det är värt att leta när stämningens lägsta sträng ligger på lowest Hz.
+// Under humLimit kan ljudet vara elnätets 50 eller 60 Hz i stället för en sträng.
+const searchFrom = (lowest) => Math.min(55, lowest * 0.8);
+const humLimit = (lowest) => Math.min(64, lowest * 0.88);
 
 export const midiToHz = (midi, a4 = 440) => a4 * 2 ** ((midi - 69) / 12);
 export const centsBetween = (freq, target) => 1200 * Math.log2(freq / target);
@@ -41,9 +45,10 @@ function biquad(x, type, freq, rate) {
 /**
  * Letar upp hur långt ljudet måste förskjutas för att likna sig självt.
  * @param {number|null} near senast hörda ton, får företräde om den fortfarande passar
+ * @param {number} lowest stämningens lägsta sträng i Hz
  * @returns clarity: 1 är en helt ren ton. octaveUp: hur bra tonen en oktav upp passar i jämförelse.
  */
-export function detectPitch(input, sampleRate, near = null) {
+export function detectPitch(input, sampleRate, near = null, lowest = LOWEST) {
   const n = input.length;
   let mean = 0;
   for (let i = 0; i < n; i++) mean += input[i];
@@ -55,6 +60,7 @@ export function detectPitch(input, sampleRate, near = null) {
 
   const x = Float32Array.from(input);
   biquad(x, 'high', 70, sampleRate);
+  if (lowest < 60) biquad(x, 'high', 70, sampleRate); // brummet ligger mitt bland de lägsta strängarna
   biquad(x, 'low', 1100, sampleRate);
   biquad(x, 'low', 1100, sampleRate);
 
@@ -65,7 +71,7 @@ export function detectPitch(input, sampleRate, near = null) {
   const d = new Float32Array(m);
   for (let i = 0; i < m; i++) d[i] = x[skip + i * step];
 
-  const maxLag = Math.ceil(rate / MIN_HZ) + 1;
+  const maxLag = Math.ceil(rate / searchFrom(lowest)) + 1;
   const minLag = Math.floor(rate / MAX_HZ);
   const like = new Float32Array(maxLag + 1);
   for (let lag = 1; lag <= maxLag; lag++) {
@@ -127,12 +133,16 @@ function probe(x, start, n, freq, sampleRate) {
 }
 
 // Har freq egna udda deltoner, eller hör allt som låter till tonen en oktav upp?
-// En delton räknas bara om den sticker upp ur bruset runt omkring.
-function hasOwnPartials(x, sampleRate, freq) {
+// En delton räknas bara om den sticker upp ur bruset runt omkring. De som hamnar så nära
+// elnätets brum att de inte går att skilja från det byts mot nästa udda delton.
+const MAINS = [50, 60, 150, 180];
+const BLUR = 12; // Hz, så breda är topparna i en buffert
+function hasOwnPartials(x, sampleRate, freq, hum) {
   const level = (k) => probe(x, 0, x.length, k * freq, sampleRate).level;
   const even = Math.hypot(level(2), level(4), level(6));
-  const odd = [1, 3, 5].map((k) => {
-    if (k * freq < HUM_HZ) return 0;
+  const clear = [1, 3, 5, 7, 9].filter((k) => MAINS.every((hz) => Math.abs(k * freq - hz) > BLUR));
+  const odd = clear.slice(0, 3).map((k) => {
+    if (k * freq < hum) return 0;
     const v = level(k);
     if (v < even * 0.08) return 0;
     return v > 2.5 * Math.max(level(k - 0.3), level(k + 0.3)) ? v : 0;
@@ -142,10 +152,11 @@ function hasOwnPartials(x, sampleRate, freq) {
 
 // En svag grundton kan få tonen att se ut att ligga en oktav för högt, och brum eller
 // medklingande strängar kan få den att se ut att ligga en oktav för lågt.
-export function fixOctave(x, sampleRate, { freq, octaveUp }) {
+export function fixOctave(x, sampleRate, { freq, octaveUp }, lowest = LOWEST) {
+  const hum = humLimit(lowest);
   if (!isSteady(x)) return freq; // anslaget innehåller alla frekvenser och säger inget
-  if (octaveUp > (freq < HUM_HZ ? 0.8 : 0.93) && !hasOwnPartials(x, sampleRate, freq)) return freq * 2;
-  return freq / 2 >= HUM_HZ && hasOwnPartials(x, sampleRate, freq / 2) ? freq / 2 : freq;
+  if (octaveUp > (freq < hum ? 0.8 : 0.93) && !hasOwnPartials(x, sampleRate, freq, hum)) return freq * 2;
+  return freq / 2 >= hum && hasOwnPartials(x, sampleRate, freq / 2, hum) ? freq / 2 : freq;
 }
 
 function isSteady(x) {

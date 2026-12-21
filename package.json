@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "node tools/serve.mjs",
-    "test": "node --test test/pitch.test.mjs",
+    "test": "node --test test/*.test.mjs",
     "icons": "node tools/make-icons.mjs"
   }
 }

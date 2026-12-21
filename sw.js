@@ -1,10 +1,10 @@
 // Gör appen installerbar och användbar utan nät. Hämtar senaste versionen när
 // nätet svarar i tid, annars används den sparade.
-const CACHE = 'stamt-v3';
+const CACHE = 'stamt-v4';
 const PATIENCE_MS = 2500;
 const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap';
 const SHELL = [
-  './', 'style.css', 'app.js', 'pitch.js', 'tracker.js', 'manifest.webmanifest',
+  './', 'style.css', 'app.js', 'pitch.js', 'tracker.js', 'tunings.js', 'manifest.webmanifest',
   'icons/icon-32.png', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

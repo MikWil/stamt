@@ -22,7 +22,7 @@
 <body data-state="off">
   <header class="top">
     <div class="settings">
-      <label class="pick"><span class="sr">Stämning</span><select id="tuning"></select></label>
+      <button class="pick tuning" id="tuning" type="button" aria-haspopup="dialog"><span class="sr">Stämning: </span><span id="tuning-name"></span></button>
       <label class="pick"><span class="sr">Kammarton, A4</span><select id="a4"></select></label>
     </div>
     <div class="now">
@@ -51,6 +51,18 @@
       <button id="install" type="button" hidden>Installera som app</button>
     </div>
   </footer>
+
+  <dialog class="picker" id="picker" aria-labelledby="picker-title">
+    <div class="picker-top">
+      <div class="picker-head">
+        <h2 id="picker-title" tabindex="-1" autofocus>Välj stämning</h2>
+        <button id="picker-close" type="button">Stäng</button>
+      </div>
+      <input id="search" type="search" placeholder="Sök: drop C, DADGAD …" aria-label="Sök stämning" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+      <div class="jump" id="jump" role="group" aria-label="Hoppa till"></div>
+    </div>
+    <div class="list" id="list"></div>
+  </dialog>
 
   <div class="sr" id="live" aria-live="polite"></div>
   <script type="module" src="app.js"></script>

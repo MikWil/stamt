@@ -10,7 +10,7 @@ export function random(seed) {
 
 export function pluck({
   midi, off = 0, sr = 48000, length = 2.4, wait = 0.3, seed = 1,
-  level = -30, noise = -65, hum = -75, bass = 200, ringing = 0,
+  level = -30, noise = -65, hum = -75, bass = 200, ringing = 0, strings = [40, 45, 50, 55, 59, 64],
 }) {
   const next = random(seed * 7919 + midi);
   const x = new Float32Array(Math.round(length * sr));
@@ -33,7 +33,7 @@ export function pluck({
     }
   };
   add(f0, STIFFNESS(midi), 1, 8);
-  if (ringing) for (const m of [40, 45, 50, 55, 59, 64]) if (m !== midi) add(midiToHz(m), STIFFNESS(m), ringing * (0.4 + next()), 0);
+  if (ringing) for (const m of strings) if (m !== midi) add(midiToHz(m), STIFFNESS(m), ringing * (0.4 + next()), 0);
   for (let i = start; i < start + 0.015 * sr; i++) x[i] += 0.5 * (next() * 2 - 1) * Math.exp(-(i - start) / (0.004 * sr));
 
   const peak = x.reduce((a, v) => Math.max(a, Math.abs(v)), 0);

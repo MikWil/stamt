@@ -2,6 +2,8 @@
 
 Gitarrstämmare för mobilen. En markör på en skala visar exakt hur många cent för låg eller för hög strängen är, och hela skärmen blir grön när den är stämd.
 
+Välj bland 70 stämningar: standard, drop, öppna, folk och indie samt 7- och 8-strängat.
+
 **Öppna appen: https://mikwil.github.io/stamt/**
 
 ## Installera

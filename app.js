@@ -1,17 +1,7 @@
 import { BUFFER, midiToHz } from './pitch.js';
 import { Tracker } from './tracker.js';
+import { GROUPS, TUNINGS, search } from './tunings.js';
 
-// Lägsta strängen först. Namnen skrivs ut så att ♭ och ♯ blir rätt per stämning.
-const TUNINGS = [
-  { id: 'standard', name: 'Standard', notes: 'E A D G B E', midi: [40, 45, 50, 55, 59, 64] },
-  { id: 'drop-d', name: 'Drop D', notes: 'D A D G B E', midi: [38, 45, 50, 55, 59, 64] },
-  { id: 'half-down', name: 'Halvton ner', notes: 'E♭ A♭ D♭ G♭ B♭ E♭', midi: [39, 44, 49, 54, 58, 63] },
-  { id: 'whole-down', name: 'Helton ner', notes: 'D G C F A D', midi: [38, 43, 48, 53, 57, 62] },
-  { id: 'drop-c', name: 'Drop C', notes: 'C G C F A D', midi: [36, 43, 48, 53, 57, 62] },
-  { id: 'dadgad', name: 'DADGAD', notes: 'D A D G A D', midi: [38, 45, 50, 55, 57, 62] },
-  { id: 'open-g', name: 'Öppen G', notes: 'D G D G B D', midi: [38, 43, 50, 55, 59, 62] },
-  { id: 'open-d', name: 'Öppen D', notes: 'D A D F♯ A D', midi: [38, 45, 50, 54, 57, 62] },
-].map((t) => ({ ...t, notes: t.notes.split(' ') }));
 const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 
 const IN_TUNE = 2;        // cent
@@ -32,7 +22,7 @@ const store = {
   set(key, value) { try { localStorage.setItem(`stamt:${key}`, value); } catch { /* privat läge */ } },
 };
 
-let tuning = TUNINGS.find((t) => t.id === store.get('tuning')) ?? TUNINGS[0];
+let tuning = TUNINGS.find((t) => t.id === store.get('tuning')) ?? TUNINGS.find((t) => t.id === 'standard');
 let a4 = Number(store.get('a4')) || 440;
 let hold = 0;
 let toneUntil = 0;
@@ -185,7 +175,8 @@ function playTone(index) {
   const length = Math.floor(ac.sampleRate * TONE_SECONDS);
   const audio = ac.createBuffer(1, length, ac.sampleRate);
   const data = audio.getChannelData(0);
-  for (let k = 1; k <= 10; k++) {
+  const partials = Math.max(10, Math.round(900 / freq)); // de lägsta tonerna hörs bara på övertonerna i en mobil
+  for (let k = 1; k <= partials; k++) {
     const step = (2 * Math.PI * freq * k) / ac.sampleRate;
     const gain = Math.abs(Math.sin(k * 0.6)) / k;
     const decay = (1.1 + k * 0.55) / ac.sampleRate;
@@ -356,6 +347,8 @@ function renderNote(index) {
 
 function renderPins() {
   const pins = $('pins');
+  body.classList.toggle('many', tuning.notes.length > 6);
+  pins.style.setProperty('--count', tuning.notes.length);
   if (pins.children.length !== tuning.notes.length) {
     pins.replaceChildren(...tuning.notes.map((_, i) => {
       const pin = document.createElement('button');
@@ -437,12 +430,94 @@ addEventListener('appinstalled', () => {
   render();
 });
 
-$('tuning').append(...TUNINGS.map((t) => new Option(t.name, t.id, false, t === tuning)));
-$('tuning').addEventListener('change', (e) => {
-  tuning = TUNINGS.find((t) => t.id === e.target.value);
-  store.set('tuning', tuning.id);
+/* ---------- Välja stämning ---------- */
+
+const RECENT = 3;
+const recentIds = () => (store.get('recent') ?? '').split(' ').filter(Boolean);
+
+function tuningRow(t) {
+  const row = document.createElement('button');
+  row.type = 'button';
+  row.className = 'row';
+  row.dataset.id = t.id;
+  if (t === tuning) row.setAttribute('aria-current', 'true');
+  const [name, hint, notes] = ['b', 'small', 'span'].map((tag) => document.createElement(tag));
+  name.textContent = t.name;
+  hint.textContent = t.hint;
+  notes.textContent = t.notes.join(' ');
+  row.append(name, ' ', hint, ' ', notes);
+  return row;
+}
+
+function section(name, tunings) {
+  const box = document.createElement('section');
+  const title = document.createElement('h3');
+  title.textContent = name;
+  box.append(title, ...tunings.map(tuningRow));
+  return box;
+}
+
+function renderList() {
+  const list = $('list');
+  const query = $('search').value.trim();
+  $('jump').hidden = Boolean(query);
+  if (query) {
+    const found = search(query);
+    const none = document.createElement('p');
+    none.textContent = 'Ingen stämning matchar. Prova att skriva tonerna, till exempel DADGBE.';
+    list.replaceChildren(...(found.length ? found.map(tuningRow) : [none]));
+    list.scrollTop = 0;
+    return;
+  }
+  const recent = recentIds().filter((id) => id !== tuning.id).slice(0, RECENT)
+    .map((id) => TUNINGS.find((t) => t.id === id)).filter(Boolean);
+  list.replaceChildren(
+    ...(recent.length ? [section('Senast använda', recent)] : []),
+    ...GROUPS.map((group) => section(group.name, group.tunings)),
+  );
+}
+
+function openPicker() {
+  $('search').value = '';
+  renderList();
+  $('picker').showModal();
+  $('jump').scrollLeft = 0;
+  // Visa den valda stämningen, men börja överst om den ändå syns där.
+  const row = $('list').querySelector('[aria-current]');
+  $('list').scrollTop = 0;
+  if (row.offsetTop + row.offsetHeight > $('list').clientHeight) row.scrollIntoView({ block: 'center' });
+}
+
+function chooseTuning(id) {
+  $('picker').close();
+  if (id === tuning.id) return;
+  store.set('recent', [id, tuning.id, ...recentIds()].filter((v, i, all) => all.indexOf(v) === i).slice(0, RECENT + 1).join(' '));
+  tuning = TUNINGS.find((t) => t.id === id);
+  store.set('tuning', id);
   targetChanged();
+}
+
+$('jump').append(...GROUPS.map((group) => {
+  const chip = document.createElement('button');
+  chip.type = 'button';
+  chip.textContent = group.short;
+  chip.addEventListener('click', () => {
+    const at = $('list').children.length - GROUPS.length + GROUPS.indexOf(group);
+    $('list').children[at].scrollIntoView({ block: 'start' });
+  });
+  return chip;
+}));
+$('tuning').addEventListener('click', openPicker);
+$('picker-close').addEventListener('click', () => $('picker').close());
+$('search').addEventListener('input', renderList);
+$('search').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') e.target.blur(); // göm tangentbordet så att träffarna syns
 });
+$('list').addEventListener('click', (e) => {
+  const row = e.target.closest('.row');
+  if (row) chooseTuning(row.dataset.id);
+});
+
 for (let hz = 430; hz <= 446; hz++) $('a4').append(new Option(`A = ${hz} Hz`, hz, false, hz === a4));
 $('a4').addEventListener('change', (e) => {
   a4 = Number(e.target.value);
@@ -454,6 +529,7 @@ function targetChanged() {
   tuned.clear();
   tracker.locked = null;
   tracker.targets(tuning.midi, a4);
+  setText($('tuning-name'), tuning.name);
   renderPins();
   lock(null);
 }
@@ -653,6 +729,7 @@ function kick() {
   frame = requestAnimationFrame(tick);
 }
 
+setText($('tuning-name'), tuning.name);
 renderPins();
 render();
 new ResizeObserver(layout).observe($('gauge'));

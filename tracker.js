@@ -12,6 +12,7 @@ const REACH = 300;       // cent, s책 fel f책r str채ngen p책 tur ligga och 채nd�
 export class Tracker {
   constructor() {
     this.strings = [];   // str채ngarnas m책l i Hz
+    this.lowest = undefined;
     this.locked = null;
     this.prefer = null;  // str채ngen p책 tur
     this.reset();
@@ -34,6 +35,7 @@ export class Tracker {
 
   targets(notes, a4) {
     this.strings = notes.map((m) => midiToHz(m, a4));
+    this.lowest = Math.min(...this.strings);
     this.reset();
   }
 
@@ -51,13 +53,13 @@ export class Tracker {
   hear(x, rate, now) {
     this.now = now;
     const following = now - this.lastRawAt < FOLLOW_FOR ? this.lastRaw : null;
-    const found = detectPitch(x, rate, following);
+    const found = detectPitch(x, rate, following, this.lowest);
     this.level = found.rms;
     if (!found.freq || found.clarity < FOLLOW) return false;
 
     const same = following && Math.abs(centsBetween(found.freq, following)) < 70;
     if (!same && found.clarity < SURE) return false;
-    let freq = fixOctave(x, rate, found);
+    let freq = fixOctave(x, rate, found, this.lowest);
     const fine = refinePitch(x, rate, freq);
     freq = fine || freq;
 
