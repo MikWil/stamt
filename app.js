@@ -1,16 +1,16 @@
 import { BUFFER, midiToHz } from './pitch.js';
+import { Steady } from './steady.js';
 import { Tracker } from './tracker.js';
 import { GROUPS, TUNINGS, search } from './tunings.js';
 
 const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 
-const IN_TUNE = 2;        // cent
-const STAY = 3;           // en stämd sträng får darra så här mycket utan att det gröna slocknar
-const SLIPPED = 5;        // så fel får en stämd sträng bli innan bocken försvinner
-const HOLD_SECONDS = 0.7; // så länge ska strängen ligga rätt
+const ZONE = 2;           // cent, bredden på det gröna fältet
 const READ_MS = 40;
-const RINGING = 400;      // ms utan ton innan avläsningen räknas som gammal
+const RINGING = 1200;     // ms utan ton innan markören tonas ner
 const KEEP = 8000;        // så länge ligger senaste avläsningen kvar
+const KEEP_TUNED = 3000;  // efter en stämd sträng går appen vidare snabbare
+const LABEL_MS = 250;     // siffran byts högst så här ofta
 const TONE_SECONDS = 2;
 const TRACE_SECONDS = 6;
 
@@ -24,12 +24,12 @@ const store = {
 
 let tuning = TUNINGS.find((t) => t.id === store.get('tuning')) ?? TUNINGS.find((t) => t.id === 'standard');
 let a4 = Number(store.get('a4')) || 440;
-let hold = 0;
 let toneUntil = 0;
 let message = '';         // fel som ska visas på startskärmen
 let trace = [];
-const tuned = new Set();
 const tracker = new Tracker();
+const steady = new Steady(); // det som visas, lugnare än trackerns råa avläsningar
+const { tuned } = steady;
 tracker.targets(tuning.midi, a4);
 
 /* ---------- Ljud ---------- */
@@ -219,14 +219,13 @@ function nextString() {
 
 function clearReading() {
   tracker.reset();
+  steady.reset();
   trace = [];
-  hold = 0;
 }
 
-function measure(now, dt) {
+function measure(now) {
   analyser.getFloatTimeDomainData(buffer);
   tracker.prefer = nextString();
-  const before = tracker.string;
   const heard = tracker.hear(buffer, ctx.sampleRate, now);
 
   if (tracker.level < 2e-5) deadSince ||= now;
@@ -234,24 +233,13 @@ function measure(now, dt) {
   if (deadSince && now - deadSince > 2500 && !revived) return reviveMic();
 
   if (heard) {
-    if (tracker.string !== before) {
-      trace = [];
-      hold = 0;
-    }
-    const { string, cents, exact } = tracker;
-    trace.push({ at: now, cents });
-    if (Math.abs(cents) <= IN_TUNE) {
-      if (exact) hold = Math.min(HOLD_SECONDS, hold + dt);
-      if (hold >= HOLD_SECONDS && !tuned.has(string)) {
-        tuned.add(string);
-        navigator.vibrate?.(35);
-        renderPins();
-      }
-    } else {
-      hold = Math.max(0, hold - dt * 3);
-      if (Math.abs(cents) > SLIPPED && tuned.delete(string)) renderPins();
-    }
-  } else if (now - tracker.heard > KEEP && tracker.cents !== null) {
+    const before = steady.string;
+    const change = steady.hear(tracker.string, tracker.cents, tracker.exact, now);
+    if (steady.string !== before) trace = [];
+    if (steady.string === tracker.string) trace.push({ at: now, cents: steady.cents });
+    if (change === 'tuned') navigator.vibrate?.(35);
+    if (change) renderPins();
+  } else if (steady.cents !== null && now - tracker.heard > (tuned.has(steady.string) ? KEEP_TUNED : KEEP)) {
     clearReading();
   }
   while (trace.length && now - trace[0].at > TRACE_SECONDS * 1000) trace.shift();
@@ -261,11 +249,10 @@ function measure(now, dt) {
 /* ---------- Text och knappar ---------- */
 
 const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
-const one = new Intl.NumberFormat('sv-SE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const two = new Intl.NumberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const signed = (c) => {
-  const text = Math.abs(c) < 9.95 ? one.format(Math.abs(c)) : String(Math.round(Math.abs(c)));
-  return text === '0,0' ? '0' : (c < 0 ? '−' : '+') + text;
+  const whole = Math.round(Math.abs(c));
+  return whole === 0 ? '0' : (c < 0 ? '−' : '+') + whole;
 };
 const stringNumber = (i) => tuning.midi.length - i;
 
@@ -285,9 +272,9 @@ function say(word, detail, spokenText = word) {
   announce(spokenText);
 }
 
-let detailAt = 0;
 function render(now = performance.now()) {
-  const { cents, string, freq, locked } = tracker;
+  const { cents, string, side, near } = steady;
+  const { locked } = tracker;
   const next = nextString();
   const tone = now < toneUntil;
   const ringing = now - tracker.heard < RINGING;
@@ -295,10 +282,12 @@ function render(now = performance.now()) {
   const wanted = string ?? locked ?? next;
   if (body.dataset.state !== state) body.dataset.state = state;
   body.classList.toggle('error', state === 'off' && Boolean(message));
-  const inTune = state === 'live' && Math.abs(cents) <= (tuned.has(string) ? STAY : IN_TUNE);
-  body.classList.toggle('in', inTune);
-  body.classList.toggle('low', !inTune && (state === 'live' || state === 'old') && cents < -IN_TUNE);
-  body.classList.toggle('high', !inTune && (state === 'live' || state === 'old') && cents > IN_TUNE);
+  // Bara bocken gör skärmen grön, så färgen kan inte fladdra medan man vrider.
+  const reading = state === 'live' || state === 'old';
+  const done = reading && tuned.has(string);
+  body.classList.toggle('done', done);
+  body.classList.toggle('low', reading && !done && side === 'low');
+  body.classList.toggle('high', reading && !done && side === 'high');
 
   renderNote(wanted);
   const target = wanted === null ? 0 : midiToHz(tuning.midi[wanted], a4);
@@ -312,20 +301,12 @@ function render(now = performance.now()) {
   } else if (state === 'wait') {
     if (wanted === null) say('Alla är stämda', 'Slå an var och en igen som kontroll.');
     else say('Slå an strängen', `Ska vara ${two.format(target)} Hz`, `Slå an ${tuning.notes[wanted]}, sträng ${stringNumber(wanted)}`);
-  } else if (inTune && tuned.has(string)) {
-    const then = locked !== null ? '' : next === null ? 'Alla strängar är klara' : `Nästa: ${tuning.notes[next]}, sträng ${stringNumber(next)}`;
-    say('Stämd!', then || `${two.format(freq)} Hz`);
-  } else if (inTune) {
-    say('Där! Vänta …', `${two.format(freq)} Hz`);
-  } else if (state === 'old' && tuned.has(string) && Math.abs(cents) <= SLIPPED) {
-    say('Stämd!', next === null ? 'Alla strängar är klara' : `Nästa: ${tuning.notes[next]}, sträng ${stringNumber(next)}`);
+  } else if (done) {
+    say('Stämd!', next === null ? 'Alla strängar är klara' : locked !== null ? `${two.format(target)} Hz`
+      : `Nästa: ${tuning.notes[next]}, sträng ${stringNumber(next)}`);
   } else {
-    const near = Math.abs(cents) < 10;
-    const word = cents < 0 ? (near ? 'Spänn lite till' : 'Spänn strängen') : (near ? 'Lossa lite till' : 'Lossa strängen');
-    if (now - detailAt > 150 || $('word').textContent !== word) {
-      detailAt = now;
-      say(word, `${two.format(freq)} Hz, ska vara ${two.format(target)}`);
-    }
+    const word = side === 'low' ? (near ? 'Spänn lite till' : 'Spänn strängen') : (near ? 'Lossa lite till' : 'Lossa strängen');
+    say(word, `Ska vara ${two.format(target)} Hz`);
   }
   syncPins(state, wanted, next);
 }
@@ -369,7 +350,8 @@ function renderPins() {
 }
 
 function syncPins(state, wanted, next) {
-  const { locked, string } = tracker;
+  const { locked } = tracker;
+  const { string } = steady;
   const active = locked ?? (state === 'off' ? null : string);
   [...$('pins').children].forEach((pin, i) => {
     pin.classList.toggle('active', i === active);
@@ -401,7 +383,7 @@ $('pins').addEventListener('click', (e) => {
 });
 $('auto').addEventListener('click', () => lock(null));
 $('tone').addEventListener('click', () => {
-  const wanted = tracker.string ?? tracker.locked ?? nextString();
+  const wanted = steady.string ?? tracker.locked ?? nextString();
   if (wanted === null) { // alla är stämda
     tuned.clear();
     renderPins();
@@ -409,7 +391,7 @@ $('tone').addEventListener('click', () => {
     return;
   }
   playTone(wanted);
-  tracker.string = wanted;
+  steady.string = wanted;
   render();
 });
 $('start').addEventListener('click', startMic);
@@ -538,7 +520,7 @@ function targetChanged() {
 
 const canvas = $('canvas');
 const g = canvas.getContext('2d');
-const view = { w: 0, h: 0, unit: 1, cents: 0, range: 50, level: 0, label: '', labelAt: 0 };
+const view = { w: 0, h: 0, unit: 1, cents: 0, range: 50, level: 0, alpha: 1, label: 0, labelAt: 0 };
 
 function layout() {
   const box = $('gauge').getBoundingClientRect();
@@ -565,9 +547,9 @@ function draw(now) {
   const { w, h, unit: u, range } = view;
   const css = getComputedStyle(body);
   const ink = css.getPropertyValue('--ink').trim();
-  const { cents, string } = tracker;
+  const { cents, string, side } = steady;
   const state = body.dataset.state;
-  const inTune = body.classList.contains('in');
+  const done = body.classList.contains('done');
   const mid = w / 2;
   const s = Math.max(0.85, Math.min(1.35, h / (17 * u))) * u;
   const span = Math.min(mid - 2 * u, 24 * u);
@@ -581,13 +563,9 @@ function draw(now) {
   g.textBaseline = 'middle';
 
   // Målet: området där strängen räknas som stämd, hela vägen ner.
-  const zone = Math.max(0.28 * s, px(IN_TUNE) - mid);
-  g.fillStyle = inTune ? 'rgba(255,255,255,0.22)' : 'rgba(8,122,72,0.2)';
+  const zone = Math.max(0.28 * s, px(ZONE) - mid);
+  g.fillStyle = 'rgba(8,122,72,0.2)';
   g.fillRect(mid - zone, line, zone * 2, floor - line);
-  if (hold > 0 && state === 'live') {
-    g.fillStyle = inTune ? 'rgba(255,255,255,0.55)' : 'rgba(8,122,72,0.35)';
-    g.fillRect(mid - zone, line, zone * 2, (floor - line) * (hold / HOLD_SECONDS));
-  }
 
   // Skalstreck och siffror
   const wide = range > 110;
@@ -635,10 +613,10 @@ function draw(now) {
   const top = 1.1 * s;
   if (state !== 'off') {
     g.textAlign = 'left';
-    g.fillStyle = inTune ? ink : css.getPropertyValue('--low');
+    g.fillStyle = css.getPropertyValue('--low');
     g.fillText('◀ För låg', u, top);
     g.textAlign = 'right';
-    g.fillStyle = inTune ? ink : css.getPropertyValue('--high');
+    g.fillStyle = css.getPropertyValue('--high');
     g.fillText('För hög ▶', w - u, top);
     g.textAlign = 'center';
   }
@@ -646,22 +624,24 @@ function draw(now) {
 
   // Markören: här är du just nu.
   const x = px(view.cents);
-  const color = inTune ? '#ffffff' : css.getPropertyValue(cents < -IN_TUNE ? '--low' : cents > IN_TUNE ? '--high' : '--ok');
-  if (now - view.labelAt > 110) {
-    view.label = signed(cents);
+  const color = css.getPropertyValue(done ? '--ok' : side === 'low' ? '--low' : '--high');
+  // Siffran byts först när tonen har flyttat sig tydligt, inte för varje darrning.
+  if (now - view.labelAt > LABEL_MS && Math.abs(cents - view.label) > 0.7) {
+    view.label = Math.round(cents);
     view.labelAt = now;
   }
+  const label = signed(view.label);
   const big = font(2.1 * s, 750);
   const small = font(1 * s, 650);
   g.font = big;
-  const numberWidth = g.measureText(view.label).width;
+  const numberWidth = g.measureText(label).width;
   g.font = small;
   const textWidth = numberWidth + 0.35 * s + g.measureText('cent').width;
   const bw = Math.max(6.6 * s, textWidth + 1.6 * s);
   const bh = 3 * s;
   const by = 2 * s;
   const bx = Math.max(0.4 * u, Math.min(w - bw - 0.4 * u, x - bw / 2));
-  g.globalAlpha = state === 'old' ? 0.5 : 1;
+  g.globalAlpha = view.alpha;
   g.fillStyle = color;
   g.beginPath();
   g.roundRect(bx, by, bw, bh, 0.8 * s);
@@ -674,10 +654,10 @@ function draw(now) {
   g.fillRect(x - 0.13 * s, line, 0.26 * s, ticks);
   const left = bx + (bw - textWidth) / 2;
   g.textAlign = 'left';
-  g.fillStyle = inTune ? css.getPropertyValue('--ok') : '#ffffff';
+  g.fillStyle = '#ffffff';
   g.fillText('cent', left + numberWidth + 0.35 * s, by + bh / 2 + 0.35 * s);
   g.font = big;
-  g.fillText(view.label, left, by + bh / 2 + 0.1 * s);
+  g.fillText(label, left, by + bh / 2 + 0.1 * s);
   g.globalAlpha = 1;
 }
 
@@ -699,24 +679,26 @@ function tick(now) {
       render(now);
     }
     if (analyser && now - lastRead >= READ_MS) {
-      const since = Math.min(0.2, (now - lastRead) / 1000);
       lastRead = now;
-      measure(now, since);
+      measure(now);
     }
   }
 
-  const { cents } = tracker;
+  const { cents } = steady;
   if (cents === null) view.fresh = true;
   else if (view.fresh) { // ny sträng: börja på rätt ställe i stället för att glida dit
     view.cents = cents;
+    view.label = Math.round(cents);
+    view.alpha = 1;
     view.fresh = false;
-  } else view.cents += (cents - view.cents) * (1 - Math.exp(-dt * 16));
-  view.range += (wantedRange(cents) - view.range) * (1 - Math.exp(-dt * 9));
+  } else view.cents += (cents - view.cents) * (1 - Math.exp(-dt * 10));
+  view.range += (wantedRange(cents) - view.range) * (1 - Math.exp(-dt * 5));
+  view.alpha += ((body.dataset.state === 'old' ? 0.5 : 1) - view.alpha) * (1 - Math.exp(-dt * 4));
   if (Math.abs(view.range - wantedRange(cents)) < 0.5) view.range = wantedRange(cents);
 
   // Mikrofonmätaren: logaritmisk, så att även svaga ljud syns.
   const heard = analyser && !toneUntil ? Math.max(0, Math.min(1, (20 * Math.log10(tracker.level + 1e-9) + 85) / 65)) : 0;
-  view.level = Math.max(heard, view.level - dt * 0.9);
+  view.level += (heard - view.level) * (1 - Math.exp(-dt * (heard > view.level ? 12 : 2)));
   $('level').style.transform = `scaleX(${view.level.toFixed(3)})`;
   draw(now);
 
