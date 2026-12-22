@@ -1,6 +1,6 @@
 # Stämt
 
-Gitarrstämmare för mobilen. En markör på en skala visar exakt hur många cent för låg eller för hög strängen är, och hela skärmen blir grön när den är stämd.
+Gitarrstämmare för mobilen. En markör på en skala visar exakt hur många cent för låg eller för hög strängen är, och strängen bockas av när den ligger rätt och står still.
 
 Välj bland 70 stämningar: standard, drop, öppna, folk och indie samt 7- och 8-strängat.
 
