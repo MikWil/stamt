@@ -45,15 +45,6 @@ body {
   -webkit-user-select: none;
   user-select: none;
   touch-action: manipulation;
-  transition: background-color 0.12s, color 0.12s;
-}
-
-/* Hela skärmen blir grön när strängen ligger rätt, så att det syns på håll */
-body.in {
-  --bg: var(--ok);
-  --ink: #ffffff;
-  --soft: #d5f0e2;
-  --key: rgb(255 255 255 / 0.16);
 }
 
 .sr {
@@ -115,6 +106,8 @@ option { background: #ffffff; color: #0d252e; }
 .detail { margin-top: 0.5rem; line-height: 1.25; color: var(--soft); font-variant-numeric: tabular-nums; }
 body.low .word { color: var(--low); }
 body.high .word { color: var(--high); }
+body.done .word, body.done .note { color: var(--ok); }
+.word, .note { transition: color 0.25s; }
 body[data-state='off'] .target { display: none; }
 body[data-state='off'] .detail { font-size: 1.25rem; }
 body.error .now { height: auto; min-height: 8.2rem; padding: 0.8rem 0; }
@@ -159,6 +152,7 @@ body:not([data-state='off']) .start { display: none; }
   font-size: 2rem;
   font-weight: 750;
   line-height: 1;
+  transition: background-color 0.25s, color 0.25s;
 }
 .pin small { display: block; margin-top: 0.3rem; font-size: 1.05rem; font-weight: 600; line-height: 1; opacity: 0.8; }
 .pin:active, .tools button:active { transform: translateY(0.1rem); }
@@ -166,8 +160,7 @@ body:not([data-state='off']) .start { display: none; }
 .pin.tuned small { opacity: 1; }
 .pin.active { background: var(--ink); color: var(--bg); }
 .pin.next { box-shadow: inset 0 0 0 0.2rem var(--ink); }
-body.in .pin.tuned { background: #ffffff; color: var(--ok); }
-body.in .pin.active { box-shadow: 0 0 0 0.2rem var(--ok), 0 0 0 0.4rem #ffffff; background: #ffffff; color: var(--ok); }
+.pin.active.tuned { background: var(--ok); color: #ffffff; box-shadow: 0 0 0 0.15rem var(--bg), 0 0 0 0.35rem var(--ok); }
 
 .tools { display: flex; gap: 0.45rem; margin-top: 0.45rem; }
 .tools button {
